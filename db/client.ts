@@ -39,6 +39,9 @@ export interface CreateDbOptions {
 
 export async function createDb(options: CreateDbOptions = {}): Promise<Db> {
   const connectionString = options.connectionString ?? process.env.DATABASE_URL;
+  // Checked here rather than only in getDb(), because callers reach the database both ways and a
+  // guard that only some paths run is not a guard.
+  if (!connectionString) assertDeployable();
   const db = connectionString
     ? createPostgresDb(connectionString)
     : await createPgliteDb(options.dataDir);
@@ -85,10 +88,7 @@ async function createPgliteDb(dataDir?: string): Promise<Db> {
 }
 
 export async function getDb(): Promise<Db> {
-  if (!singleton) {
-    assertDeployable();
-    singleton = await createDb({ dataDir: process.env.PGLITE_DIR });
-  }
+  if (!singleton) singleton = await createDb({ dataDir: process.env.PGLITE_DIR });
   return singleton;
 }
 

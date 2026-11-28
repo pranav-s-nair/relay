@@ -248,9 +248,10 @@ demo time, so a deploy without `DATABASE_URL` fails loudly.
 
 ### Scheduling
 
-**On the Hobby plan, cron runs each job once a day and allows two of them.** `vercel.json` ships
-the Hobby-safe pair and the outbox is additionally drained in the request path, so delivery does
-not wait for a daily tick. `docs/crons.md` explains the design and gives the one-line swap for Pro.
+**On the Hobby plan, cron fires each job at most once a day, anywhere inside the scheduled hour.**
+A `vercel.json` with a sub-daily expression fails at deploy time, so the committed one is daily.
+The outbox is additionally drained in the request path, so delivery does not wait for a daily
+tick. `docs/crons.md` has the design and the swap for Pro.
 
 `plan.md` §1 called Vercel Pro a hard requirement for J1's "within 5 minutes". With the
 request-path drain that is no longer strictly true for the *demo* path — a partner action writes

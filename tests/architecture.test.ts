@@ -41,3 +41,40 @@ function walk(dir: string): string[] {
   }
   return out;
 }
+
+/**
+ * The deployment guard.
+ *
+ * `assertDeployable` exists so a serverless deploy without DATABASE_URL fails loudly instead of
+ * serving an empty world from a per-invocation filesystem. It was briefly dead code — `createDb`
+ * reached the embedded database without ever calling it — which is exactly the kind of guard that
+ * passes review and protects nothing. These tests pin it to the path that actually runs.
+ */
+describe('deployment guard', () => {
+  it('refuses the embedded database when running on Vercel without DATABASE_URL', async () => {
+    const { assertDeployable } = await import('@db/client');
+    expect(() => assertDeployable({ VERCEL: '1' } as unknown as NodeJS.ProcessEnv)).toThrowError(/DATABASE_URL/);
+    expect(() => assertDeployable({ NODE_ENV: 'production' } as unknown as NodeJS.ProcessEnv))
+      .toThrowError(/DATABASE_URL/);
+  });
+
+  it('allows the embedded database locally, and anywhere DATABASE_URL is set', async () => {
+    const { assertDeployable } = await import('@db/client');
+    expect(() => assertDeployable({} as unknown as NodeJS.ProcessEnv)).not.toThrow();
+    expect(() => assertDeployable({ NODE_ENV: 'development' } as unknown as NodeJS.ProcessEnv)).not.toThrow();
+    expect(() => assertDeployable(
+      { VERCEL: '1', DATABASE_URL: 'postgres://x' } as unknown as NodeJS.ProcessEnv,
+    )).not.toThrow();
+  });
+
+  it('is reached by createDb, not only by getDb', async () => {
+    const { createDb } = await import('@db/client');
+    const previous = process.env.VERCEL;
+    process.env.VERCEL = '1';
+    try {
+      await expect(createDb({ dataDir: undefined })).rejects.toThrow(/DATABASE_URL/);
+    } finally {
+      if (previous === undefined) delete process.env.VERCEL; else process.env.VERCEL = previous;
+    }
+  });
+});

@@ -1,24 +1,36 @@
 # Scheduling, and what the Hobby plan costs us
 
-`plan.md` §1 flagged this as risk 1: **Vercel Cron on Hobby runs each job once a day, and allows
-two of them.** The schedule this project wants is three jobs, the busiest every minute.
+`plan.md` §1 flagged this as risk 1: **Vercel Cron on Hobby fires at most once a day, and
+anywhere inside the scheduled hour.** The schedule this project wants has its busiest job running
+every minute.
+
+Note that the limit §1 describes has moved. The old per-account cap of two cron jobs on Hobby was
+lifted — all plans now allow 100 per project. What has *not* changed is the frequency: on Hobby
+the minimum interval is once per day, timing is only guaranteed within the hour, and schedules are
+UTC. **Any expression that would fire more than once a day fails at deploy time**, so a `vercel.json`
+carrying `* * * * *` does not deploy at all on Hobby — it is a build error, not a silent downgrade.
 
 ## What is deployed
 
-`vercel.json` declares the two jobs that must not be skipped, daily:
+All three jobs ship, each once a day, spread so they do not collide:
 
-| Job | Schedule | Why it is one of the two |
+| Job | Schedule (UTC) | What it is for |
 |---|---|---|
 | `/api/cron/outbox` | `0 3 * * *` | The durability sweep. Anything stranded by a failed request-path drain is picked up here. |
 | `/api/cron/reconcile` | `0 4 * * *` | Detects CRM divergence and quarantines it. Daily is a defensible cadence for this one anyway. |
+| `/api/cron/signals` | `0 9 * * *` | Scans the tail for new signals. Daily is too slow to *demonstrate*, so the demo fires it by hand. |
 
-`/api/cron/signals` is **not** scheduled. On Hobby it would get one run a day, which is worse than
-useless for a demo — it would fire a batch of recommendations at 3am in the partner's timezone and
-then abstain on quiet hours. It is triggered on demand instead:
+Firing the signal scan on demand:
 
 ```
 curl -H "Authorization: Bearer $CRON_SECRET" "$RELAY_BASE_URL/api/cron/signals?limit=25"
 ```
+
+A caveat worth saying out loud rather than discovering live: the daily signal scan runs at 09:00
+**UTC**, which is the middle of the night across the Americas. §10.4's quiet-hours rule will
+correctly abstain for those partners. That is the guardrail working, but it means the unattended
+scan on Hobby reaches only part of the base. On Pro, where the scan runs every five minutes, the
+problem disappears.
 
 ## How delivery stays fast without a per-minute cron
 
@@ -39,7 +51,7 @@ the sweep picks it up, and the CRM write still lands — late, but exactly once.
 
 ## On Pro
 
-Swap `vercel.json` for the per-minute schedule and nothing else changes:
+Swap the schedules for the per-minute ones and nothing else changes:
 
 ```json
 {
