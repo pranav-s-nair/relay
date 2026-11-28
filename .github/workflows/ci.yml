@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push: { branches: [main] }
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+
+      # plan.md §3: the /core boundary is enforced in CI, not in an editor.
+      - name: Architecture boundaries
+        run: npm run check:boundaries
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      # plan.md §4: "A phase is not done because the code is written; it is done when its
+      # acceptance test passes." These are those tests.
+      - name: Acceptance tests (J1–J6, guardrails, §13 demo script)
+        run: npm test
+
+      - name: Build
+        run: npm run build
